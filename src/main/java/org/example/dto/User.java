@@ -43,10 +43,10 @@ public class User {
     }
 
     public void addAccount(Account account) {
-        this.accountList.add(account);
+        accountList.add(account);
     }
     public void removeAccount(Account account) {
-        this.accountList.remove(account);
+        accountList.remove(account);
     }
 
     @Override

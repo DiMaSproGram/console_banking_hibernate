@@ -18,6 +18,7 @@ public class AccountService {
 
     private final UserService userService;
     private final SessionFactory sessionFactory;
+    private final TransactionManager txManager;
 
     @Value("${account.default-amount}")
     private int defaultAmount;
@@ -25,40 +26,45 @@ public class AccountService {
     @Value("${account.transfer-commission}")
     private double transferCommission;
 
-    public AccountService(UserService userService, SessionFactory sessionFactory) {
+    public AccountService(UserService userService, SessionFactory sessionFactory, TransactionManager txManager) {
         this.userService = userService;
         this.sessionFactory = sessionFactory;
+        this.txManager = txManager;
     }
 
     public Account createAccount(long userId) {
-        return inTransaction(session -> {
+        return txManager.inTransaction(session -> {
             User user = userService.findUserById(userId);
             session.merge(user);
 
             Account newAccount = new Account(BigDecimal.valueOf(defaultAmount), user);
-            session.persist(newAccount);
-
             user.addAccount(newAccount);
+
+            session.persist(newAccount);
             return newAccount;
         });
     }
 
     public Account findAccountById(long id) {
         try (Session session = sessionFactory.openSession()) {
-            Account account = session.get(Account.class, id);
-            if (account == null) {
-                throw new AccountNotFoundException(id);
-            }
-            return account;
+            return findAccountById(session, id);
         }
+    }
+
+    public Account findAccountById(Session session, long id) {
+       Account account = session.get(Account.class, id);
+       if (account == null) {
+           throw new AccountNotFoundException(id);
+       }
+       return account;
     }
 
     public void deposit(long accountId, BigDecimal amount) {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ValidationException("Deposit amount must be positive");
         }
-        inTransaction(session -> {
-            Account account = findAccountById(accountId);
+        txManager.inTransaction(session -> {
+            Account account = findAccountById(session, accountId);
             account.setMoneyAmount(account.getMoneyAmount().add(amount));
             session.merge(account);
         });
@@ -68,8 +74,8 @@ public class AccountService {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ValidationException("Withdrawal amount must be positive.");
         }
-        inTransaction(session -> {
-            Account account = findAccountById(accountId);
+        txManager.inTransaction(session -> {
+            Account account = findAccountById(session, accountId);
             if (isLackOfFunds(account, amount)) {
                 throw new LackOfFundsException(accountId);
             }
@@ -83,9 +89,9 @@ public class AccountService {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new ValidationException("Transfer amount must be positive");
         }
-        inTransaction(session -> {
-            Account fromAccount = findAccountById(fromAccountId);
-            Account toAccount = findAccountById(toAccountId);
+        txManager.inTransaction(session -> {
+            Account fromAccount = findAccountById(session, fromAccountId);
+            Account toAccount = findAccountById(session, toAccountId);
 
             if (isLackOfFunds(fromAccount, amount)) {
                 throw new LackOfFundsException(fromAccount.getId());
@@ -108,7 +114,7 @@ public class AccountService {
     }
 
     public void closeAccount(long accountId) {
-        inTransaction(session -> {
+        txManager.inTransaction(session -> {
             Account account = session
                     .createQuery("SELECT a FROM Account a JOIN FETCH a.user WHERE a.id = :id", Account.class)
                     .setParameter("id", accountId)
@@ -128,24 +134,5 @@ public class AccountService {
         return account.getMoneyAmount().compareTo(amount) < 0;
     }
 
-    private <T> T inTransaction(Function<Session, T> work) {
-        try (Session session = sessionFactory.openSession()) {
-            Transaction tx = session.beginTransaction();
-            try {
-                T result = work.apply(session);
-                tx.commit();
-                return result;
-            } catch (RuntimeException e) {
-                if (tx.isActive()) tx.rollback();
-                throw e;
-            }
-        }
-    }
 
-    private void inTransaction(Consumer<Session> work) {
-        inTransaction(s -> {
-            work.accept(s);
-            return null;
-        });
-    }
 }

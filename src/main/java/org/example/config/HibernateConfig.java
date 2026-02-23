@@ -1,29 +1,34 @@
 package org.example.config;
 
+import org.example.dto.Account;
+import org.example.dto.User;
 import org.hibernate.SessionFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 @Configuration
-//@ComponentScan("org.example")
 public class HibernateConfig {
+
+    @Autowired
+    private Environment env;
 
     @Bean
     public SessionFactory sessionFactory() {
         org.hibernate.cfg.Configuration configuration = new org.hibernate.cfg.Configuration();
 
         configuration.addPackage("org.example.model")
-                .setProperty("hibernate.connection.driver.class", "org.postgresql.Driver")
-                .setProperty("hibernate.connection.url", "jdbc:postgresql://localhost:5432/postgres")
-                .setProperty("hibernate.connection.username", "postgres")
-                .setProperty("hibernate.connection.password", "postgres")
-                .setProperty("hibernate.show_sql", "true")
-                .setProperty("hibernate.hbm2ddl.auto", "update")
-                .setProperty("hibernate.current_session_context_class", "thread");
+                .setProperty("hibernate.connection.driver.class", env.getProperty("hibernate.connection.driver.class"))
+                .setProperty("hibernate.connection.url", env.getProperty("hibernate.connection.urls"))
+                .setProperty("hibernate.connection.username", env.getProperty("hibernate.connection.username"))
+                .setProperty("hibernate.connection.password", env.getProperty("hibernate.connection.password"))
+                .setProperty("hibernate.show_sql", env.getProperty("hibernate.show_sql"))
+                .setProperty("hibernate.hbm2ddl.auto", env.getProperty("hibernate.hbm2ddl.auto"))
+                .setProperty("hibernate.current_session_context_class", env.getProperty("hibernate.current_session_context_class"));
 
-        configuration.addAnnotatedClass(org.example.dto.User.class);
-        configuration.addAnnotatedClass(org.example.dto.Account.class);
+        configuration.addAnnotatedClass(User.class);
+        configuration.addAnnotatedClass(Account.class);
 
         return configuration.buildSessionFactory();
     }

@@ -20,15 +20,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class UserService {
 
     private final SessionFactory sessionFactory;
+    private final TransactionManager txManager;
 
-    public UserService(SessionFactory sessionFactory) {
+    public UserService(SessionFactory sessionFactory, TransactionManager txManager) {
         this.sessionFactory = sessionFactory;
+        this.txManager = txManager;
     }
 
     public User createUser(String login) {
-        try(Session session = sessionFactory.openSession()) {
-            Transaction tx = session.beginTransaction();
-            try {
+        return txManager.inTransaction(session -> {
                 Query<User> q = session.createQuery("from User u where u.login = :login", User.class)
                         .setParameter("login", login);
                 if (!q.list().isEmpty()) {
@@ -37,25 +37,18 @@ public class UserService {
 
                 User newUser = new User(login, new ArrayList<>());
                 session.persist(newUser);
-                tx.commit();
                 return newUser;
-            } catch (RuntimeException ex) {
-                tx.rollback();
-                throw (ex instanceof BankBusinessException)
-                        ? ex
-                        : new BankBusinessException("Unable to create new userr: " + login);
-            }
-        }
+        });
     }
 
     public User findUserById(long id) throws UserNotFoundException {
-        try (Session session = sessionFactory.openSession()) {
+        return txManager.inTransaction(session -> {
             User user = session.get(User.class, id);
             if (user == null) {
                 throw new UserNotFoundException(id);
             }
             return user;
-        }
+        });
     }
 
     public List<User> findAllUsers() {
